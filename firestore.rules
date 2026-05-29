@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isAppAdmin() { 
+      return isSignedIn() && request.auth.token.email == 'professorjarrilson@gmail.com';
+    }
+    
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidUser(data) {
+      return data.keys().size() >= 4 && data.keys().size() <= 7 &&
+             data.email is string && data.email.size() <= 100 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.role in ['student', 'teacher'] &&
+             data.createdAt is number &&
+             (!data.keys().hasAny(['classCode']) || (data.classCode is string && data.classCode.size() <= 50)) &&
+             (!data.keys().hasAny(['blocked']) || data.blocked is bool);
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUser(incoming()) &&
+        incoming().email == request.auth.token.email &&
+        (isAppAdmin() ? true : incoming().role == 'student');
+        
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        (
+          (userId == request.auth.uid &&
+           isValidUser(incoming()) &&
+           incoming().email == existing().email &&
+           incoming().role == existing().role &&
+           incoming().createdAt == existing().createdAt &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'classCode']))
+          ||
+          isAppAdmin()
+        );
+      
+      function isValidProgress(data) {
+        return data.keys().size() >= 4 && data.keys().size() <= 12 &&
+          data.studentId is string && data.studentId.size() <= 128 &&
+          data.activityId is string && data.activityId.size() <= 128 &&
+          data.status in ['pending', 'completed'] &&
+          data.lastAccessed is number;
+      }
+      
+      match /progress/{activityId} {
+        allow read: if isSignedIn() && (userId == request.auth.uid || isAppAdmin());
+        allow create: if isSignedIn() &&
+          isValidId(activityId) &&
+          isValidId(userId) &&
+          userId == request.auth.uid &&
+          isValidProgress(incoming()) &&
+          incoming().studentId == request.auth.uid &&
+          incoming().activityId == activityId &&
+          exists(/databases/$(database)/documents/activities/$(activityId));
+          
+        allow update: if isSignedIn() &&
+          isValidId(activityId) &&
+          isValidId(userId) &&
+          userId == request.auth.uid &&
+          isValidProgress(incoming()) &&
+          incoming().studentId == existing().studentId &&
+          incoming().activityId == existing().activityId;
+      }
+    }
+
+    function isValidActivity(data) {
+      return data.keys().size() >= 7 && data.keys().size() <= 10 &&
+        data.title is string && data.title.size() <= 100 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.type in ['game_quiz', 'game_match', 'video', 'audio', 'exercise', 'game_arcade', 'test'] &&
+        data.teacherId is string && data.teacherId.size() <= 128 &&
+        data.createdAt is number &&
+        data.updatedAt is number &&
+        data.status in ['draft', 'published'];
+    }
+
+    match /activities/{activityId} {
+      allow list: if isSignedIn() && (isAppAdmin() || resource.data.status == 'published');
+      allow get: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(activityId) &&
+        isAppAdmin() &&
+        isValidActivity(incoming()) &&
+        incoming().teacherId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        isValidId(activityId) &&
+        isAppAdmin() &&
+        isValidActivity(incoming()) &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isAppAdmin() && existing().teacherId == request.auth.uid;
+    }
+
+    function isValidClass(data) {
+      return data.keys().size() == 4 &&
+        data.name is string && data.name.size() <= 100 &&
+        data.code is string && data.code.size() <= 20 &&
+        data.teacherId is string && data.teacherId.size() <= 128 &&
+        data.createdAt is number;
+    }
+
+    match /classes/{classId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(classId) &&
+        isAppAdmin() &&
+        isValidClass(incoming()) &&
+        incoming().teacherId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        isValidId(classId) &&
+        isAppAdmin() &&
+        isValidClass(incoming()) &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isAppAdmin() && existing().teacherId == request.auth.uid;
+    }
+
+    function isValidBranding(data) {
+      return data.keys().size() >= 3 && data.keys().size() <= 6 &&
+        data.appName is string && data.appName.size() <= 100 &&
+        (!data.keys().hasAny(['logoUrl']) || (data.logoUrl is string && data.logoUrl.size() <= 300000)) &&
+        (!data.keys().hasAny(['primaryColor']) || (data.primaryColor is string && data.primaryColor.size() <= 50)) &&
+        (!data.keys().hasAny(['secondaryColor']) || (data.secondaryColor is string && data.secondaryColor.size() <= 50)) &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 &&
+        data.updatedAt is number;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().size() >= 7 && data.keys().size() <= 9 &&
+        data.senderId is string && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() <= 100 &&
+        data.type in ['individual', 'class'] &&
+        data.recipientId is string && data.recipientId.size() <= 128 &&
+        (!data.keys().hasAny(['recipientName']) || (data.recipientName is string && data.recipientName.size() <= 100)) &&
+        data.title is string && data.title.size() <= 100 &&
+        data.text is string && data.text.size() <= 5000 &&
+        data.createdAt is number;
+    }
+
+    match /settings/{settingsId} {
+      allow read: if true; // Allows any visitor to see the customized app name/logo/colors
+      allow create, update: if isSignedIn() &&
+        isAppAdmin() &&
+        isValidId(settingsId) &&
+        isValidBranding(incoming());
+      allow delete: if false; // Lock deletion of settings
+    }
+
+    match /messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(messageId) &&
+        isAppAdmin() &&
+        isValidMessage(incoming()) &&
+        incoming().senderId == request.auth.uid;
+      allow update, delete: if isSignedIn() && isAppAdmin() && existing().senderId == request.auth.uid;
+    }
+  }
+}

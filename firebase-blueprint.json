@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile with role and class association",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["student", "teacher"] },
+        "createdAt": { "type": "number" },
+        "classCode": { "type": "string" }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    },
+    "Class": {
+      "title": "Class/Turma",
+      "description": "Classroom created by the teacher with a unique code",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["name", "code", "teacherId", "createdAt"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Learning activity created by teacher",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "type": "string", "enum": ["game_quiz", "game_match", "video", "audio", "exercise", "game_arcade", "test"] },
+        "contentUrl": { "type": "string" },
+        "contentData": { "type": "string" }, 
+        "dueDate": { "type": "number" },
+        "teacherId": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "published"] }
+      },
+      "required": ["title", "description", "type", "teacherId", "createdAt", "updatedAt", "status"]
+    },
+    "Progress": {
+      "title": "Student Progress",
+      "description": "Student's progress on a specific activity",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "activityId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "completed"] },
+        "score": { "type": "number" },
+        "completedAt": { "type": "number" },
+        "lastAccessed": { "type": "number" }
+      },
+      "required": ["studentId", "activityId", "status", "lastAccessed"]
+    },
+    "Branding": {
+      "title": "Branding Settings",
+      "description": "Branding configurations edited by the teacher",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "primaryColor": { "type": "string" },
+        "secondaryColor": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["appName", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User public profiles and roles"
+    },
+    "users/{userId}/progress/{activityId}": {
+      "schema": { "$ref": "#/entities/Progress" },
+      "description": "Student's progress for activities"
+    },
+    "activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Activities created by teachers"
+    },
+    "classes/{classId}": {
+      "schema": { "$ref": "#/entities/Class" },
+      "description": "Classes created by teachers with code"
+    },
+    "settings/{settingsId}": {
+      "schema": { "$ref": "#/entities/Branding" },
+      "description": "Application-wide settings including branding"
+    }
+  }
+}
